@@ -3,11 +3,13 @@ name: litmine
 description: >
   Unified end-to-end scientific literature mining and token-saving dispatch skill: three-layer
   master ledger (Result/doi_list.csv & Result/review/manual_full_review.csv), strict empty
-  coordinate governance, two-substep screening (0-token scan + observation triage + local offline
-  Apple Vision / RapidOCR for scanned PDFs), resident-parent shared-prefix sub-agent dispatch
-  (~93.7% cache hit vs wasteful -p --no-session cold-start loops, carrier-tiered turn caps, and
-  zero-penalty quota/5h/weekly backoff), Plotback (GISWLH/plotback) curve digitization with 2x
-  visual checks, and serial qc -> sync -> audit-final checkpointing.
+  coordinate governance, two-branch pre-screening (split text-layer vs image-only PDFs ->
+  keyword screen text PDFs & Mac-native Apple Vision `vision_ocr` (.accurate, Neural Engine,
+  zero download/network) on image PDFs -> re-screen & merge final triage queue -> per-PDF
+  sub-agent processing), resident-parent shared-prefix sub-agent dispatch (~93.7% cache hit vs
+  wasteful -p --no-session cold-start loops, carrier-tiered turn caps, and zero-penalty
+  quota/5h/weekly backoff), Plotback (GISWLH/plotback) curve digitization with 2x visual checks,
+  and serial qc -> sync -> audit-final checkpointing.
 ---
 
 # LitMine：科学文献挖掘一条龙与省 Token 派发规范
@@ -19,7 +21,7 @@ description: >
 
 详细参考与即插模板：
 - **总表三层规范**：[ledger-schema.md](references/ledger-schema.md)
-- **双步初筛与离线 OCR**：[screening-and-ocr.md](references/screening-and-ocr.md)
+- **文字/纯图分轨初筛与 Mac 本地 `vision_ocr`**：[screening-and-ocr.md](references/screening-and-ocr.md)
 - **派发实测成本复盘**：[cost-postmortem.md](references/cost-postmortem.md)
 - **前缀缓存与分级限轮次**：[prefix-cache-rules.md](references/prefix-cache-rules.md)
 - **账单池隔离与配额退避**：[quota-backoff-spec.md](references/quota-backoff-spec.md)
@@ -34,13 +36,14 @@ description: >
 ```text
 Stage A   获取与校验 PDF（paperget 三段式批量漏斗）
   ↓
-Stage 0-A 代码全文预扫（0 Token：目标词 + 观测词 + 负向排除域 + 图表页码；明显非目标直接 skip）
+Stage 0   初筛两步分流：先拆分「有文字 PDF」与「纯图片扫描 PDF」
+  ├─ 分支 A（有文字 PDF）  → Python 脚本遍历全部正文文本做关键词筛查初筛
+  └─ 分支 B（纯图片扫描件）→ Mac 本地 `vision_ocr`（Apple Silicon 神经网络引擎离线识别）
+                            → 再走同等关键词脚本初筛
   ↓
-Stage 0-B 扫描件本地离线 OCR（低文本 PDF 绝不丢弃，先本地跑完 OCR 落盘缓存再回 Stage 0-A/1）
+Merge     汇总分支 A 与分支 B 形成最终初筛队列（+ 轻量观测验证 Pass 1）
   ↓
-Stage 1   轻量观测初筛（Pass 1：短轮次 ≤ 6–8、禁渲图，判真实原位观测与 P1–P4 分流）
-  ↓
-Stage 2   常驻父会话派生单 PDF 子 Agent 提取（仅 is_valid=yes 且 P1/P2/P3，写入隔离，图件走 Plotback）
+Stage 2   常驻父会话派生 1 篇 1 子 Agent 单独处理（is_valid=yes 且 P1/P2/P3，写入隔离，图件走 Plotback）
   ↓
 Stage 3   父会话串行 Checkpoint（先 qc_* 验收搬移 → 再 sync_* 原子回写总表 → 最后 --audit-final）
   ↓
@@ -65,14 +68,18 @@ Stage 4   全库坐标批量补查（集中治理 coord_status != verified，禁
 
 ---
 
-## 三、初筛两子步：锁定“真实观测”早停 + 扫描件本地离线 OCR
+## 三、初筛两步分流：文字/纯图分轨 → Mac 本地 `vision_ocr` → 汇总最终初筛
 
-1. **子步一（Stage 0-A + Pass 1）**：
-   - 使用 [`scripts/prefilter_template.py`](scripts/prefilter_template.py) 流式读取全文（上限 60 页），同步扫目标词、观测词、负向排除域与图表页码；明显跨学科非目标零命中直接脚本落盘 `is_valid="no"`（0 Token）；修改跳过规则前必须跑 `--backtest` 确保 **`FN == 0`**。
-   - Pass 1 轻量 AI 初筛仅读标题/摘要/方法/数据可用性与命中页片段（`<= 6–8` 轮、`low`/`flash` 档，**严禁渲图**）：纯遥感/再分析（GRACE/GLDAS/ERA5/MODIS）、纯公式 PET、纯模型模拟或纯室内台架/材料实验 → `no` 早停；直接复用公开站网（USGS/FLUXNET/EEA） → `existing_station` 早停；含独立实测 → `yes` + `P1`–`P4`。
-2. **子步二（Stage 0-B 本地离线 OCR）**：
-   - 全文 `< 200` 字符或前 3 页 `< 500` 字符的低文本扫描件**严禁判 `no` 丢弃或直接喂大模型看图**；
-   - 统一标 `needs_ocr_check` → 本地批跑离线 OCR（**macOS 首选原生 [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift)，0 Token；跨平台备选 `rapidocr-onnxruntime`**）缓存至 `ocr_cache/` 并改标 `ocr_done` → 重走子步一。
+1. **Step 1 · 拆分「有文字 PDF」与「纯图片 PDF」（0 Token）**：
+   - 使用 [`scripts/prefilter_template.py`](scripts/prefilter_template.py) 流式扫描全文（上限 60 页）；有文字篇目走分支 A，纯图片/低文本扫描件（全文 `< 200` 字符或前 3 页 `< 500` 字符）标 `needs_ocr_check` 走分支 B，**绝不直接判 `no` 丢弃或直接喂大模型看图**。
+2. **分支 A · 有文字 PDF 脚本关键词初筛**：
+   - 遍历所有有文字 PDF 文本，匹配目标要素词、观测行为词、负向排除域与图表页码线索；明显非目标直接落盘 `is_valid="no"`；修改跳过规则前必须跑 `--backtest` 确保 **`FN == 0`**。
+3. **分支 B · 纯图片 PDF 先走 Mac 本地 `vision_ocr`，再走后续初筛**：
+   - **Mac 原生程序**：源码为 [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift)（编译为 Apple Silicon 可执行文件 `scripts/vision_ocr`，**必须在 Mac 上运行**）；
+   - **零模型下载、零网络**：直接调用 macOS 内置 Vision 框架（`VNRecognizeTextRequest`，识别级别 `.accurate`），算力走本机 **Apple Silicon 神经网络引擎**；
+   - **标准输出与复筛**：每行输出文本 `text`、置信度 `confidence` 与边界框 `x/y/w/h` JSON 到 stdout，落盘缓存并改标 `ocr_done` 后走同样关键词脚本初筛。
+4. **汇总最终初筛 → Pass 1 轻核 → 每篇单独派子 Agent**：
+   - 调用 `merge_screening_branches()` 合并分支 A 与分支 B 形成最终初筛表；对模糊篇目跑 `<= 6–8` 轮纯文本 Pass 1 剔除纯遥感（GRACE/GLDAS/ERA5/MODIS）、纯公式 PET、纯模型模拟、纯室内实验（`no`）与纯公开站网复用（`existing_station`），随后仅对合并终表放行篇目每篇单独派发 1 个子 Agent。
 
 ---
 

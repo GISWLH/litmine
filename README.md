@@ -2,7 +2,7 @@
 
 <img src="assets/brand/banner.png" alt="litmine — PDFs in. Audited CSVs out." width="100%">
 
-### 从学术 PDF 队列到可审计科学观测数据集：三层总表、离线 OCR、93.7% 缓存命中派发与 Plotback 闭环。
+### 从学术 PDF 队列到可审计科学观测数据集：三层总表、Mac `vision_ocr` 两轨初筛、93.7% 缓存派发与 Plotback 闭环。
 
 [![CI](https://github.com/GISWLH/litmine/actions/workflows/ci.yml/badge.svg)](https://github.com/GISWLH/litmine/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-142723)
@@ -34,8 +34,8 @@
 </td>
 <td width="33%" valign="top">
 
-**⚡ 0-Token 预筛 + 离线 OCR**<br>
-PyMuPDF 预扫截断非目标（必过 `--backtest FN==0`），低文本扫描件自动进 `needs_ocr_check` 走本地 Apple Vision / RapidOCR。
+**⚡ 文字/纯图分轨 + Mac `vision_ocr`**<br>
+先拆有文字与纯图片 PDF：有文字跑 PyMuPDF 关键词脚本（`--backtest FN==0`）；纯图片走 Mac 原生 `vision_ocr`（`VNRecognizeTextRequest` `.accurate`，Neural Engine 离线零下载零联网）再初筛，汇总后派每篇 Agent。
 
 </td>
 <td width="33%" valign="top">
@@ -76,10 +76,10 @@ git clone https://github.com/GISWLH/litmine.git && cd litmine
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install pytest pymupdf pillow matplotlib
 
-# 1. 运行全部 17 项核心测试（总表/空坐标/OCR路由/守恒律 + 限额正则/前缀稳定性/分级轮次）
+# 1. 运行全部 18 项核心测试（总表/空坐标/两轨合并/守恒律 + 限额正则/前缀稳定性/分级轮次）
 python -m pytest -v
 
-# 2. (macOS) 编译原生 0-Token Apple Vision 离线 OCR 二进制
+# 2. 编译 Mac 原生 Apple Silicon vision_ocr（不下载模型、不走网络、跑本机神经网络引擎）
 swiftc -O scripts/vision_ocr.swift -o scripts/vision_ocr
 
 # 3. 赋予无人值守队列守护脚本执行权限
@@ -100,14 +100,15 @@ git clone https://github.com/GISWLH/litmine.git ~/.agents/skills/litmine
 
 ```mermaid
 flowchart LR
-    SA["Stage A<br/>paperget 下载校验 PDF"] --> S0A["Stage 0-A<br/>0-Token 全文预筛"]
-    S0A -- "低文本扫描件" --> S0B["Stage 0-B<br/>Apple Vision / RapidOCR"]
-    S0B --> S0A
-    S0A --> S1["Stage 1<br/>轻量观测初筛 (<=8轮 · 禁渲图)"]
-    S1 -- "no / existing / P4" --> CK
-    S1 -- "yes (P1 / P2 / P3)" --> S2["Stage 2 · 常驻父会话派生子 Agent<br/>93.7% 缓存复用 · 仅写 staging/"]
+    SA["Stage A<br/>paperget 下载校验 PDF"] --> SP{"Step 1 · 拆分文本与纯图 PDF<br/>(0-Token PyMuPDF)"}
+    SP -- "分支 A · 有文字 PDF" --> KA["Python 脚本遍历全文<br/>关键词筛查初筛"]
+    SP -- "分支 B · 纯图片扫描件" --> OCR["Mac 本地 vision_ocr<br/>VNRecognizeTextRequest .accurate<br/>Neural Engine 零下载零联网"]
+    OCR --> KB["OCR 文本再走关键词初筛"]
+    KA & KB --> MG["汇总合并最终初筛表<br/>(+ Pass 1 轻量观测验证)"]
+    MG -- "is_valid=yes (P1 / P2 / P3)" --> S2["Stage 2 · 每篇独立子 Agent 处理<br/>93.7% 缓存复用 · Plotback 提取"]
+    MG -- "no / existing / P4" --> CK
     S2 --> CK["Stage 3 串行 Checkpoint<br/>qc -> sync -> --audit-final"]
-    CK --> S4["Stage 4<br/>全库 coord_status != verified<br/>批量坐标补查"]
+    CK --> S4["Stage 4<br/>全库坐标批量补查"]
 ```
 
 <p align="center"><img src="assets/readme/pipeline_funnel.png" alt="litmine 千篇实测挖掘两阶段筛除与 P1-P4 分流收益" width="96%"></p>
@@ -136,9 +137,11 @@ flowchart LR
 2. **坐标系专层（严禁填 `0` 红线）**：`latitude`、`longitude`、`coord_status`。无可靠经纬度时**必须严格留空 `""`** 并命名 `unknown_longitude_unknown_latitude_{doi}[_{station_id}].csv`，交由 Stage 4 批查。
 3. **要素扩展层**：`evapo`（`pan_type`、`installation_type`、`wire_mesh_screen`）、`do`（`water_body_type`、`sample_depth_m`、`analytical_method`、`instrument_model`）、`groundwater`（`well_type`、`well_depth_m`、`measurement_datum`）、`flux`。
 
-### 模块 2：两子步初筛与离线 OCR 救回（[`scripts/prefilter_template.py`](scripts/prefilter_template.py) · [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift)）
-- **子步一**：`prefilter_template.py` 0-Token 扫全文与图表页码（改规则前必过 `--backtest FN==0`）；结合 `<= 6–8` 轮轻量 AI 初筛踢除纯遥感产品（GRACE/GLDAS/ERA5/MODIS）、纯公式（Penman PET）、纯模型模拟及室内实验。
-- **子步二**：文本 `< 200` 字符或前 3 页 `< 500` 字符的扫描件标记 `needs_ocr_check`，本地跑 `vision_ocr`（macOS）或 `rapidocr-onnxruntime` 缓存 JSON 改标 `ocr_done`，再回子步一。
+### 模块 2：两步分流初筛与 Mac 原生 `vision_ocr`（[`scripts/prefilter_template.py`](scripts/prefilter_template.py) · [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift)）
+- **先拆再分流**：先识别并拆分「有文字 PDF」与「纯图片扫描 PDF」（`is_image_only_pdf_pages()`）。
+- **分支 A（有文字 PDF）**：Python 脚本遍历全部正文做关键词初筛，踢除明显跨学科非目标文献（`--backtest` 强制 **`FN == 0`**）。
+- **分支 B（纯图片 PDF）**：先调用**必须在 Mac 上运行的本地程序 `vision_ocr`**（源码 `scripts/vision_ocr.swift`），通过系统自带 **`VNRecognizeTextRequest`（`.accurate` 级别）**直接跑在 **Apple Silicon 神经网络引擎**上，**不下载模型、不走网络**，将逐行文本 + 置信度 + 边界框 JSON 打到标准输出；用 `parse_vision_ocr_stdout()` 解析缓存后再走同等关键词初筛。
+- **汇总后再派 Agent**：调用 `merge_screening_branches()` 合并分支 A/B 形成最终初筛表（+ `<= 6–8` 轮纯文本 Pass 1 剔除纯遥感/公式/模型/实验与公共站网），再每篇单独派发 1 个子 Agent 处理。
 
 ### 模块 3：常驻父会话派发、模板与配额护栏（[`scripts/quota_guard.py`](scripts/quota_guard.py) · [`scripts/supervise_queue.sh`](scripts/supervise_queue.sh)）
 - **写入隔离**：子 Agent 仅写 `papers/{doi_tok}.json` 与 `Result/staging/`；父会话绝不读 PDF/图片。
@@ -166,7 +169,7 @@ flowchart LR
 
 ## 在 AI Agent 中使用
 
-> 用 `$litmine` 启动文献提取闭环：由常驻父会话并发派发 4–8 个写入隔离的子 Agent（父绝不读 PDF/PNG，保持静态前缀置顶、DOI/路径/scan_summary 置底）；先运行 `prefilter_template.py` 并把低文本扫描件路由到 `vision_ocr`；初筛限 8 轮、P2 限 25 轮、P3 限 60 轮并强制用 Plotback 两次核图与遮挡留空；遇限额走 `quota_guard.py` 无惩罚退避；收尾严格执行 `qc -> sync -> --audit-final`。
+> 用 `$litmine` 启动文献提取闭环：先运行 `prefilter_template.py` 拆分有文字与纯图片 PDF（有文字走脚本关键词初筛，纯图片先走 Mac 本地 `vision_ocr` 再走关键词初筛，汇总成最终初筛表）；再由常驻父会话为放行篇目每篇并发派发 1 个写入隔离的子 Agent（父绝不读 PDF/PNG，保持静态前缀置顶、DOI/路径/scan_summary 置底）；初筛限 8 轮、P2 限 25 轮、P3 限 60 轮并强制用 Plotback 两次核图与遮挡留空；遇限额走 `quota_guard.py` 无惩罚退避；收尾严格执行 `qc -> sync -> --audit-final`。
 
 ---
 
@@ -175,7 +178,7 @@ flowchart LR
 | 模块仓库 | 核心职责 | 入口 |
 | :--- | :--- | :--- |
 | **`paperget`** | DOI 总表三段式漏斗、物理网卡直连隔离、出版社节奏、5 重 PDF 校验 | [GISWLH/paperget](https://github.com/GISWLH/paperget) |
-| **`litmine`** *(本仓库)* | 3 层统一总表、0-Token 预筛与离线 OCR、93.7% 缓存子 Agent 派发与配额护栏、Plotback 闭环与守恒终审 | [GISWLH/litmine](https://github.com/GISWLH/litmine) |
+| **`litmine`** *(本仓库)* | 3 层统一总表、文字/纯图分轨 + Mac `vision_ocr` 汇总初筛、93.7% 缓存子 Agent 派发与配额护栏、Plotback 闭环与终审 | [GISWLH/litmine](https://github.com/GISWLH/litmine) |
 | **`plotback`** | 论文曲线高保真数字化、精细图例遮罩、遮挡留空与像素级对比证据 | [GISWLH/plotback](https://github.com/GISWLH/plotback) |
 
 ---

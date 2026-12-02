@@ -2,7 +2,7 @@
 
 <img src="assets/brand/banner.png" alt="litmine — PDFs in. Audited CSVs out." width="100%">
 
-### From raw PDFs to audited scientific datasets: 3-layer master ledgers, offline OCR, 93.7%-cached sub-agent dispatch, and Plotback digitization.
+### From raw PDFs to audited scientific datasets: 3-layer master ledgers, Mac-native `vision_ocr` two-branch screening, 93.7%-cached dispatch, and Plotback digitization.
 
 [![CI](https://github.com/GISWLH/litmine/actions/workflows/ci.yml/badge.svg)](https://github.com/GISWLH/litmine/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-142723)
@@ -34,8 +34,8 @@ Universal workflow state, strict empty-when-missing coordinates (never `0.0`), a
 </td>
 <td width="33%" valign="top">
 
-**⚡ 0-Token Prefilter + Offline OCR**<br>
-PyMuPDF scan enforces `FN == 0` via `--backtest`; low-text scans route to `needs_ocr_check` via local Apple Vision / RapidOCR.
+**⚡ Text/Image Split + Mac `vision_ocr`**<br>
+Splits text-layer vs image-only PDFs: scripts screen text PDFs (`FN==0`); image PDFs run Mac-native `vision_ocr` (`VNRecognizeTextRequest` `.accurate` on Neural Engine, zero download/network), re-screen, then merge before per-PDF agents.
 
 </td>
 <td width="33%" valign="top">
@@ -76,10 +76,10 @@ git clone https://github.com/GISWLH/litmine.git && cd litmine
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install pytest pymupdf pillow matplotlib
 
-# 1. Run all 17 unit tests (ledger/coords/OCR/conservation + quota regex/prefix/turn caps)
+# 1. Run all 18 unit tests (ledger/coords/two-branch merge/conservation + quota regex/prefix/turn caps)
 python -m pytest -v
 
-# 2. (macOS) Compile native 0-token Apple Vision offline OCR binary
+# 2. Compile Mac-native Apple Silicon vision_ocr (zero model downloads, zero network, Neural Engine)
 swiftc -O scripts/vision_ocr.swift -o scripts/vision_ocr
 
 # 3. Enable unattended queue supervisor
@@ -100,12 +100,13 @@ git clone https://github.com/GISWLH/litmine.git ~/.agents/skills/litmine   # Uni
 
 ```mermaid
 flowchart LR
-    SA["Stage A<br/>Verified PDFs via paperget"] --> S0A["Stage 0-A<br/>0-Token Text Prefilter"]
-    S0A -- "Low-text scan" --> S0B["Stage 0-B<br/>Apple Vision / RapidOCR"]
-    S0B --> S0A
-    S0A --> S1["Stage 1<br/>Fast Triage (<=8t · No Images)"]
-    S1 -- "no / existing / P4" --> CK
-    S1 -- "yes (P1 / P2 / P3)" --> S2["Stage 2 · Resident-Parent Sub-Agents<br/>~93.7% Cache Hit · Write staging/ Only"]
+    SA["Stage A<br/>Verified PDFs via paperget"] --> SP{"Step 1 · Split Text vs Image-Only PDFs<br/>(0-Token PyMuPDF)"}
+    SP -- "Branch A · Text PDFs" --> KA["Python Keyword Scan<br/>Across All Text PDFs"]
+    SP -- "Branch B · Image-Only PDFs" --> OCR["Mac-Native vision_ocr<br/>VNRecognizeTextRequest .accurate<br/>Neural Engine (Zero Network)"]
+    OCR --> KB["Same Keyword Screen<br/>on OCR Output"]
+    KA & KB --> MG["Merge Final Screening Queue<br/>(+ Light Pass 1 Check)"]
+    MG -- "is_valid=yes (P1 / P2 / P3)" --> S2["Stage 2 · Per-PDF Sub-Agents<br/>~93.7% Cache Hit · Plotback"]
+    MG -- "no / existing / P4" --> CK
     S2 --> CK["Stage 3 Serial Checkpoint<br/>qc -> sync -> --audit-final"]
     CK --> S4["Stage 4<br/>Batch Coordinate Resolution"]
 ```
@@ -133,9 +134,11 @@ flowchart LR
 ### 1. Three-Layer Master Ledger ([`ledger-schema.md`](references/ledger-schema.md))
 `Result/doi_list.csv` enforces progressive stage dependencies while `Result/review/manual_full_review.csv` acts as the single source of truth across Universal state, Strict Coordinate governance (empty `""` for missing coords — never `0`/`0.0`), and Domain extensions (`evapo`, `do`, `groundwater`, `flux`).
 
-### 2. Two-Substep Screening & Offline OCR ([`scripts/prefilter_template.py`](scripts/prefilter_template.py) · [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift))
-- **Substep 1**: `prefilter_template.py` + `<= 6–8`-turn text-only Pass 1 filter drops remote-sensing/reanalysis products, empirical PET formulas, numerical/ML models, and lab microcosms (`--backtest` enforces `FN == 0`).
-- **Substep 2**: Any PDF with `< 200` total chars (or `< 500` opening chars) gets `needs_ocr_check`, runs offline `vision_ocr` / `rapidocr-onnxruntime`, caches JSON, marks `ocr_done`, and re-enters Substep 1.
+### 2. Two-Branch Pre-Screening & Mac-Native `vision_ocr` ([`scripts/prefilter_template.py`](scripts/prefilter_template.py) · [`scripts/vision_ocr.swift`](scripts/vision_ocr.swift))
+- **Split First**: Separate text-layer PDFs from image-only scans via `is_image_only_pdf_pages()`.
+- **Branch A (Text PDFs)**: Run keyword pre-screening across all text-layer PDFs (`--backtest` enforces `FN == 0`).
+- **Branch B (Image-Only PDFs)**: Must run **locally on Mac** via `scripts/vision_ocr` (compiled from `scripts/vision_ocr.swift`): invokes macOS built-in **`VNRecognizeTextRequest` (`.accurate`)** directly on the **Apple Silicon Neural Engine** with **zero model downloads and zero network access**, writing line-level text + confidence + bounding box JSON to stdout; parse with `parse_vision_ocr_stdout()`, cache, and run the same keyword pre-screen.
+- **Merge Before Sub-Agents**: `merge_screening_branches()` produces the unified final triage queue (+ `<= 6–8`-turn text-only Pass 1 filter) before dispatching 1 isolated sub-agent per paper.
 
 ### 3. Resident-Parent Dispatch, Templates & Quota Guard ([`scripts/quota_guard.py`](scripts/quota_guard.py) · [`scripts/supervise_queue.sh`](scripts/supervise_queue.sh))
 - **Static Prefix + Tiered Caps**: Enforce byte-identical prompt headers via `check_prefix_stability()` and assign bounded limits via `turn_cap_for_carrier()` (`8 / 25 / 30 / 60`).
@@ -162,7 +165,7 @@ flowchart LR
 
 ## Use as an AI Agent Skill
 
-> Follow `$litmine` for this extraction queue: orchestrate batches of 4–8 write-isolated per-PDF sub-agents from a resident parent (parent never reads PDFs/PNGs; static top / variable bottom prompts); run `prefilter_template.py` and route low-text scans to offline `vision_ocr`; enforce tiered turn caps (`8 / 25 / 60`) and Plotback 2× visual checks with empty occluded spans; sleep cleanly on quota errors via `quota_guard.py`; close with strict serial `qc -> sync -> --audit-final`.
+> Follow `$litmine` for this extraction queue: first run `prefilter_template.py` to split text PDFs (keyword script) from image-only PDFs (Mac-native `vision_ocr` on Neural Engine -> keyword script) and merge the final screening queue; then orchestrate batches of 4–8 write-isolated per-PDF sub-agents from a resident parent (parent never reads PDFs/PNGs; static top / variable bottom prompts); enforce tiered turn caps (`8 / 25 / 60`) and Plotback 2× visual checks with empty occluded spans; sleep cleanly on quota errors via `quota_guard.py`; close with strict serial `qc -> sync -> --audit-final`.
 
 ---
 
@@ -171,7 +174,7 @@ flowchart LR
 | Repo | Responsibility | Link |
 | :--- | :--- | :--- |
 | **`paperget`** | 3-stage DOI funnel, physical-NIC proxy bypass, publisher pacing, 5-layer PDF gate | [GISWLH/paperget](https://github.com/GISWLH/paperget) |
-| **`litmine`** *(this repo)* | 3-layer ledger, offline OCR screening, ~93.7%-cached sub-agent dispatch & quota guard, Plotback loop & QC | [GISWLH/litmine](https://github.com/GISWLH/litmine) |
+| **`litmine`** *(this repo)* | 3-layer ledger, text/image split + Mac `vision_ocr` merged screening, ~93.7%-cached dispatch & quota guard, Plotback loop & QC | [GISWLH/litmine](https://github.com/GISWLH/litmine) |
 | **`plotback`** | Legend-aware scientific curve digitization with occluded spans kept empty | [GISWLH/plotback](https://github.com/GISWLH/plotback) |
 
 ---

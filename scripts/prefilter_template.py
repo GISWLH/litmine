@@ -55,6 +55,58 @@ def extract_pdf_pages_text(pdf_path: Path, max_pages: int = 60) -> list[str]:
     return pages
 
 
+def is_image_only_pdf_pages(pages: list[str]) -> bool:
+    """Split text-layer PDFs from image-only/scanned PDFs before keyword screening."""
+    opening_chars = sum(len(p.strip()) for p in pages[:3])
+    total_chars = sum(len(p.strip()) for p in pages)
+    return total_chars < 200 or (len(pages) >= 3 and opening_chars < 500)
+
+
+def parse_vision_ocr_stdout(raw_json: str, min_confidence: float = 0.0) -> str:
+    """Parse Mac `vision_ocr` stdout JSON (text, confidence, x/y/w/h) into clean page text."""
+    entries = json.loads(raw_json or "[]")
+    if not isinstance(entries, list):
+        raise ValueError("vision_ocr_stdout_must_be_json_list")
+    lines: list[str] = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        conf = float(item.get("confidence", 1.0))
+        text = str(item.get("text") or "").strip()
+        if text and conf >= min_confidence:
+            lines.append(text)
+    return "\n".join(lines)
+
+
+def merge_screening_branches(
+    text_branch_rows: Iterable[dict[str, object]],
+    ocr_branch_rows: Iterable[dict[str, object]],
+) -> dict[str, object]:
+    """Merge Branch A (text PDFs) and Branch B (Mac vision_ocr + keyword screen) into final triage queue."""
+    merged_by_doi: dict[str, dict[str, object]] = {}
+    for source_branch, rows in (("text_pdf", text_branch_rows), ("vision_ocr", ocr_branch_rows)):
+        for row in rows:
+            doi = str(row.get("doi") or "").strip().lower()
+            if not doi:
+                continue
+            item = dict(row)
+            item.setdefault("branch", source_branch)
+            merged_by_doi[doi] = item
+
+    records = list(merged_by_doi.values())
+    passed = [r for r in records if r.get("decision") in ("pass_to_stage1", "ambiguous_review", "passed")]
+    rejected = [r for r in records if r.get("decision") in ("skip_non_target", "rejected")]
+    return {
+        "total": len(records),
+        "passed_count": len(passed),
+        "rejected_count": len(rejected),
+        "from_text": sum(1 for r in records if r.get("branch") == "text_pdf"),
+        "from_ocr": sum(1 for r in records if r.get("branch") == "vision_ocr"),
+        "passed_queue": passed,
+        "rejected_queue": rejected,
+    }
+
+
 def classify_text_pages(
     pages: list[str],
     target_re: re.Pattern[str] = DEFAULT_TARGET_RE,
@@ -66,8 +118,8 @@ def classify_text_pages(
     full_text = "\n".join(pages)
     total_chars = len(full_text.strip())
 
-    # Substep 2 safety net: route low-text scanned PDFs to local offline OCR
-    if total_chars < 200 or (len(pages) >= 3 and opening_chars < 500):
+    # Substep 2 safety net: route image-only/low-text PDFs to Mac-native vision_ocr
+    if is_image_only_pdf_pages(pages):
         return PrefilterResult(
             decision="needs_ocr_check",
             reason=f"low_text_scan(total={total_chars},open3={opening_chars})",

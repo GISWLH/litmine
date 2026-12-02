@@ -8,7 +8,7 @@ authors:
   - name: GISWLH
 repository-code: "https://github.com/GISWLH/litmine"
 license: MIT
-abstract: "Three-layer master ledger schema, 0-token full-text prefiltering with FN==0 backtesting, local offline Apple Vision / RapidOCR rescue for scanned PDFs, resident-parent shared-prefix sub-agent dispatch (~93.7% cache hit, ~$0.007/paper, tiered turn caps, zero-penalty quota backoff), Plotback (GISWLH/plotback) curve digitization loop, and strict serial zero-trust QC checkpointing."
+abstract: "Three-layer master ledger schema, two-branch PDF pre-screening (text keyword scan + Mac-native Apple Vision `vision_ocr` on Neural Engine with zero model downloads/network -> merged final screening), resident-parent shared-prefix sub-agent dispatch (~93.7% cache hit, ~$0.007/paper, tiered turn caps, zero-penalty quota backoff), Plotback (GISWLH/plotback) curve digitization loop, and strict serial zero-trust QC checkpointing."
 keywords:
   - agent skill
   - literature mining

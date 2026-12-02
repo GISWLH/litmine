@@ -8,6 +8,7 @@ venv/
 *.lock
 .DS_Store
 assets/brand/*_raw.png
+scripts/vision_ocr
 Result/
 data/
 logs/

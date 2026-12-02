@@ -62,6 +62,40 @@ def test_prefilter_routes_low_text_scan_and_keeps_fn_zero() -> None:
     assert cm["tn"] == 1
 
 
+def test_two_branch_split_vision_ocr_parse_and_merge() -> None:
+    text_pages = ["Long-term Class A pan evaporation observed at station A. See Table 2 " * 6]
+    image_only_pages = ["", ""]
+    assert pf.is_image_only_pdf_pages(text_pages) is False
+    assert pf.is_image_only_pdf_pages(image_only_pages) is True
+
+    vision_stdout = (
+        '[{"text": "Observed Class A pan evaporation record (1978-1985) ", "confidence": 0.99, "x": 0.1, "y": 0.8, "w": 0.7, "h": 0.04},'
+        ' {"text": "See Fig. 4 for daily measured station values across summer months.", "confidence": 0.95, "x": 0.1, "y": 0.7, "w": 0.7, "h": 0.04},'
+        ' {"text": "noise", "confidence": 0.20, "x": 0.0, "y": 0.0, "w": 0.05, "h": 0.02}]'
+    )
+    ocr_text = pf.parse_vision_ocr_stdout(vision_stdout * 1, min_confidence=0.5)
+    assert "noise" not in ocr_text
+    # Pad to realistic page length for keyword re-screen
+    ocr_pages = [ocr_text + (" field monitoring site table record " * 6)]
+    ocr_res = pf.classify_text_pages(ocr_pages)
+    assert ocr_res.decision == "pass_to_stage1"
+
+    merged = pf.merge_screening_branches(
+        text_branch_rows=[
+            {"doi": "10.1016/a", "decision": "pass_to_stage1"},
+            {"doi": "10.1016/b", "decision": "skip_non_target"},
+        ],
+        ocr_branch_rows=[
+            {"doi": "10.1002/scan_1978", "decision": ocr_res.decision},
+        ],
+    )
+    assert merged["total"] == 3
+    assert merged["passed_count"] == 2
+    assert merged["rejected_count"] == 1
+    assert merged["from_text"] == 2
+    assert merged["from_ocr"] == 1
+
+
 def test_qc_audit_output_csv_with_empty_occluded_and_sugar(tmp_path: Path) -> None:
     sugar_dir = tmp_path / "Sugar"
     sugar_dir.mkdir()
