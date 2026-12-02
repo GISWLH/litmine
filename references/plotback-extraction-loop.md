@@ -1,6 +1,6 @@
 # 数值论文靶向提取：分载体规约与 Plotback 闭环（Stage 2）
 
-仅有 `is_valid == "yes"` 且属于 `P1`/`P2`/`P3` 的论文才会进入 Stage 2，由 [`cacherun`](https://github.com/GISWLH/cacherun) 派发 **1 篇 PDF = 1 个子 Agent**，且严格通过 `scripts/*_paper_helper.py` 写入 `papers/{doi_tok}.json` 与 `Result/staging/{Output,Sugar}/`。
+仅有 `is_valid == "yes"` 且属于 `P1`/`P2`/`P3` 的论文才会进入 Stage 2，按[前缀缓存与分级派发规范](prefix-cache-rules.md)派发 **1 篇 PDF = 1 个子 Agent**，且严格通过 `scripts/*_paper_helper.py` 写入 `papers/{doi_tok}.json` 与 `Result/staging/{Output,Sugar}/`。
 
 ---
 

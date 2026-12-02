@@ -1,18 +1,20 @@
 cff-version: 1.2.0
 message: "If you use litmine in scientific data mining, please cite it alongside GISWLH/plotback."
 type: software
-title: "litmine: End-to-End Scientific Literature Data Mining & Plotback Extraction Pipeline"
-version: 1.0.0
+title: "litmine: Unified Scientific Literature Mining Pipeline & Prefix-Cached Sub-Agent Dispatch"
+version: 1.1.0
 date-released: 2026-12-02
 authors:
   - name: GISWLH
 repository-code: "https://github.com/GISWLH/litmine"
 license: MIT
-abstract: "Three-layer master ledger schema, 0-token full-text prefiltering with FN==0 backtesting, local offline Apple Vision / RapidOCR rescue for scanned PDFs, two-stage observation triage, Plotback (GISWLH/plotback) curve digitization loop, and strict serial zero-trust QC checkpointing."
+abstract: "Three-layer master ledger schema, 0-token full-text prefiltering with FN==0 backtesting, local offline Apple Vision / RapidOCR rescue for scanned PDFs, resident-parent shared-prefix sub-agent dispatch (~93.7% cache hit, ~$0.007/paper, tiered turn caps, zero-penalty quota backoff), Plotback (GISWLH/plotback) curve digitization loop, and strict serial zero-trust QC checkpointing."
 keywords:
   - agent skill
   - literature mining
   - scientific data
   - offline ocr
+  - prompt caching
+  - subagents
   - plotback
   - earth science
