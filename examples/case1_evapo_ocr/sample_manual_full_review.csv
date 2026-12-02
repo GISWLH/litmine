@@ -1,0 +1,4 @@
+doi,title,pdf_status,keyword_screen_status,is_valid,data_type,triage_priority,figure_or_table,target_extract_pages,extraction_status,output_csv,latitude,longitude,coord_status,pan_type,installation_type,wire_mesh_screen
+10.1016/j.jhydrol.2023.130112,Long-term Class A pan evaporation trends in semi-arid catchments,downloaded,passed,yes,table,P2_table_or_text,Table 2,5,extracted,102.65_36.12_10.1016_j.jhydrol.2023.130112.csv,36.12,102.65,verified,Class_A,above_ground,no
+10.1002/hyp.1978.001,Comparison of E601 and D20 pan observations (1972-1976),downloaded,ocr_done,yes,figure,P3_1d_curve_figure,Fig. 4,8,extracted,unknown_longitude_unknown_latitude_10.1002_hyp.1978.001_station_a.csv,,,missing,E601,sunken,no
+10.5194/hess-27-1102-2023,Global Penman-Monteith potential evaporation using ERA5 reanalysis,downloaded,rejected,no,text,,,,,,,,missing,,,
