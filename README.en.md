@@ -14,6 +14,14 @@
 
 [Quick Start](#quick-start) · [Pipeline Map](#end-to-end-pipeline-map) · [10x Token Savings](#prefix-cached-dispatch-why-costs-differ-10x) · [Module Guide](#module-by-module-usage) · [Case Studies](#case-studies--tutorials) · [Stack](#the-litmine-3-repo-stack)
 
+<table>
+  <tr>
+    <td align="center" width="200"><a href="https://github.com/GISWLH/paperget"><img src="https://raw.githubusercontent.com/GISWLH/paperget/main/assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>paperget</b></a><br><sub>Fetch and verify PDFs</sub></td>
+    <td align="center" width="200"><img src="assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>litmine</b><br><sub>Extract data from papers</sub></td>
+    <td align="center" width="200"><a href="https://github.com/GISWLH/plotback"><img src="https://raw.githubusercontent.com/GISWLH/plotback/main/assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>plotback</b></a><br><sub>Digitize curves</sub></td>
+  </tr>
+</table>
+
 </div>
 
 ---

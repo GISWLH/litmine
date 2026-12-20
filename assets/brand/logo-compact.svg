@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" role="img">
+  <title>litmine</title>
+  <rect width="32" height="32" rx="6" fill="white"/>
+  <g stroke="#202c3b" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.6">
+    <path d="M7 2.5Q15 2 25 2.5Q30 2.6 29.6 8L29.4 24Q29.6 30 24 29.5L8 29.7Q2.1 30 2.5 24L2.3 8Q2.2 2.5 7 2.5Z"/>
+    <path d="M14 24L8 24.2L7.8 7.4L17 7L22 12L22 13"/>
+    <path d="M17 7L17 12.2L22 12" fill="#b6e6ff"/>
+    <path stroke="#b2ecca" stroke-width="3.3" d="M10.6 16.8L15 15.4"/>
+    <path stroke-width="1.25" d="M10.5 17Q12 13.4 13.1 16Q14 17.4 15.4 14"/>
+    <circle cx="19" cy="19" r="4.6" fill="#b6e6ff"/>
+    <path stroke="#fff" stroke-width="1.25" d="M16.6 18.7Q17 17 18.7 16.7"/>
+    <path stroke-width="2.4" d="M22.5 22.4L25.7 25.6"/>
+  </g>
+</svg>

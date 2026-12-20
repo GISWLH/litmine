@@ -14,6 +14,14 @@
 
 [快速开始](#快速开始) · [端到端阶段地图](#端到端阶段地图) · [省 Token 派发实测](#省-token-派发同一模型为何费用差-10-倍) · [模块用法详解](#模块用法详解) · [实战教学案例](#实战教学案例) · [全家桶生态](#科研文献挖掘全家桶)
 
+<table>
+  <tr>
+    <td align="center" width="200"><a href="https://github.com/GISWLH/paperget"><img src="https://raw.githubusercontent.com/GISWLH/paperget/main/assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>paperget</b></a><br><sub>获取并校验 PDF</sub></td>
+    <td align="center" width="200"><img src="assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>litmine</b><br><sub>从论文提取数据</sub></td>
+    <td align="center" width="200"><a href="https://github.com/GISWLH/plotback"><img src="https://raw.githubusercontent.com/GISWLH/plotback/main/assets/brand/logo-compact.png" width="44" height="44" alt=""><br><b>plotback</b></a><br><sub>从曲线还原数据</sub></td>
+  </tr>
+</table>
+
 </div>
 
 ---
